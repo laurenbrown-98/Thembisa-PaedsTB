@@ -5609,7 +5609,7 @@ void ReadInitChildTB()
 	}
 	file.ignore(255, '\n');
 	for (ia = 0; ia < 3; ia++) {
-		file >> InitPaedTBSev[ia][0] >> InitPaedTBSev[ia][1]; // 0 = HIV-, 1 = HIV+
+		file >> InitPropnDissChildTB[ia][0] >> InitPropnDissChildTB[ia][1]; // 0 = HIV-, 1 = HIV+
 	}
 	file.ignore(255, '\n');
 	file.ignore(255, '\n');
@@ -5723,6 +5723,12 @@ void ReadChildTBAssumps()
 		file.ignore(255, '\n');
 		file >> RR_FastProgChildAge[ia];
 	}
+	file.ignore(255, '\n');
+	file.ignore(255, '\n');
+	file >> ChildDissP0;
+	file.ignore(255, '\n');
+	file.ignore(255, '\n');
+	file >> ChildDissBeta;
 	file.close();
 }
 
@@ -6484,8 +6490,10 @@ void InitializeChildTBprofiles()
 			else if (x2 < 10) { iag = 1; }    // ages 5-9
 			else { iag = 2; }                 // age 10 / transition band
 
-			InitPropnSev[im][ig] = InitialActiveChildTB[iag][ig] * InitPaedTBSev[iag][0];
-			InitPropnNonSev[im][ig] = InitialActiveChildTB[iag][ig] * (1.0 - InitPaedTBSev[iag][0]);
+			// Disseminated share of PREVALENT cases at baseline (small placeholder; not the incidence function,
+			// because disseminated cases resolve within weeks and so make up a small share of prevalent cases)
+			InitPropnSev[im][ig] = InitialActiveChildTB[iag][ig] * InitPropnDissChildTB[iag][0];
+			InitPropnNonSev[im][ig] = InitialActiveChildTB[iag][ig] * (1.0 - InitPropnDissChildTB[iag][0]);
 			InitChildTBhistory[im][ig] = InitPreviousChildTB[iag][ig];
 		}
 	}
@@ -6504,8 +6512,10 @@ void InitializeChildTBprofiles()
 			(InitChildLTBIprev[im] - InitPropnSev[im][0] - InitPropnNonSev[im][0] - InitChildTBhistory[im][0]);
 		ChildTBlatentF.Total[im] = StartPopByMonth[im][1] *
 			(InitChildLTBIprev[im] - InitPropnSev[im][1] - InitPropnNonSev[im][1] - InitChildTBhistory[im][1]);
-		ChildTBtreatedM.Total[im] = 0.0;
-		ChildTBtreatedF.Total[im] = 0.0;
+		ChildTBtreatedSevM.Total[im] = 0.0;
+		ChildTBtreatedSevF.Total[im] = 0.0;
+		ChildTBtreatedNonSevM.Total[im] = 0.0;
+		ChildTBtreatedNonSevF.Total[im] = 0.0;
 		ChildTBrecoveredST_M.Total[im] = 0.0;
 		ChildTBrecoveredST_F.Total[im] = 0.0;
 		ChildTBlatentIPT_M.Total[im] = 0.0;
@@ -6531,8 +6541,10 @@ void InitializeChildTBprofiles()
 	ChildTBrecoveredLT_F.SetStartProfile();
 	ChildTBlatentM.SetStartProfile();
 	ChildTBlatentF.SetStartProfile();
-	ChildTBtreatedM.SetStartProfile();
-	ChildTBtreatedF.SetStartProfile();
+	ChildTBtreatedSevM.SetStartProfile();
+	ChildTBtreatedSevF.SetStartProfile();
+	ChildTBtreatedNonSevM.SetStartProfile();
+	ChildTBtreatedNonSevF.SetStartProfile();
 	ChildTBrecoveredST_M.SetStartProfile();
 	ChildTBrecoveredST_F.SetStartProfile();
 	ChildTBlatentIPT_M.SetStartProfile();
@@ -6582,6 +6594,25 @@ void CalcHIVeffectChildTB()
     HIVeffectChildTBinc[12] = 1.0;
 	HIVeffectChildTBmort[12] = 1.0;
 	// Leaving these as 1.0 for now, ART interruption not currently being used
+}
+
+void CalcChildTBdissPropn()
+{
+	// Proportion of fast-progression (first-infection) TB that is disseminated (TBM and/or miliary TB),
+	// by month of age. Logit-linear in age, fitted to pre-chemotherapy data (Marais et al):
+	//   logit p_diss(x) = logit p0 + beta * (x - 0.5),  x = age in years
+	// Evaluated at the mid-point of each month of age. No HIV effect is assumed.
+	// Applies ONLY to fast progression after first infection (UpdateChildTBsuscep); reactivation,
+	// reinfection and recurrence give non-disseminated disease only.
+
+	int im;
+	double x, LogitP;
+
+	for (im = 0; im < 133; im++) {
+		x = (im + 0.5) / 12.0;
+		LogitP = log(ChildDissP0 / (1.0 - ChildDissP0)) + ChildDissBeta * (x - 0.5);
+		ChildTBdissPropn[im] = 1.0 / (1.0 + exp(-LogitP));
+	}
 }
 
 double GetMarriedPropnAtStart(int Sex, int Age)
@@ -9424,7 +9455,8 @@ void CopyEndToStart()
 		ChildTBlatentM.UpdateStartProfile();
 		ChildTBactiveSevM.UpdateStartProfile();
 		ChildTBactiveNonSevM.UpdateStartProfile();
-		ChildTBtreatedM.UpdateStartProfile();
+		ChildTBtreatedSevM.UpdateStartProfile();
+		ChildTBtreatedNonSevM.UpdateStartProfile();
 		ChildTBrecoveredST_M.UpdateStartProfile();
 		ChildTBrecoveredLT_M.UpdateStartProfile();
 		ChildTBlatentIPT_M.UpdateStartProfile();
@@ -9434,7 +9466,8 @@ void CopyEndToStart()
 		ChildTBlatentF.UpdateStartProfile();
 		ChildTBactiveSevF.UpdateStartProfile();
 		ChildTBactiveNonSevF.UpdateStartProfile();
-		ChildTBtreatedF.UpdateStartProfile();
+		ChildTBtreatedSevF.UpdateStartProfile();
+		ChildTBtreatedNonSevF.UpdateStartProfile();
 		ChildTBrecoveredST_F.UpdateStartProfile();
 		ChildTBrecoveredLT_F.UpdateStartProfile();
 		ChildTBlatentIPT_F.UpdateStartProfile();
@@ -10837,6 +10870,7 @@ void CalcTBforceOfInf()
 	double InfectiousSmPos[4][2]; // Smear-positive
 	double InfectiousSmNeg[4][2]; // Smear-negative
 	double ForceOfInf[5][2]; // Equivalent to lambda in Mmmamapudi's equation
+	double ForceOfInfChild[2][2]; // Paediatric FOI (groups 0-1) without the male RR
 	double CurrYearAdj;
 
 	CurrYearAdj = 1.0;
@@ -10921,7 +10955,7 @@ void CalcTBforceOfInf()
 				}
 			}
 			ForceOfInf[ia2][ig2] *= 30.0 * TBtransmProbCurr / TotPop2[ia2][ig2];
-			if (ig2 == 0 && ia2 >= 2) { ForceOfInf[ia2][ig2] *= RR_TBadultM; }
+			if (ig2 == 0) { ForceOfInf[ia2][ig2] *= RR_TBadultM; } // As in original Thembisa (adult outputs must not change)
 			if (CurrYear == 2020 || (CurrYear == 2019 && CurrMonth >= 9)) {
 				ForceOfInf[ia2][ig2] *= (1.0 - ContactRednCOVID[0]);
 			}
@@ -10935,6 +10969,14 @@ void CalcTBforceOfInf()
 					ForceOfInf[ia2][ig2] *= (1.0 - FutureInterventionsTB.out[CurrSim - 1][1] * (CurrYear - 2024) / 5.0);
 				}
 			}
+			// Paediatric copy for FOI groups 0 (ages 0-4) and 1 (ages 5-12): no male RR in children.
+			// Kept separate because group 1 also sets adult infection at ages 10-12, and
+			// AnnualRiskMTBpaed (used for the original age-10 handover) uses group 0.
+			if (ia2 < 2) {
+				ForceOfInfChild[ia2][ig2] = ForceOfInf[ia2][ig2];
+				if (ig2 == 0 && RR_TBadultM > 0.0) { ForceOfInfChild[ia2][ig2] /= RR_TBadultM; }
+				if (ForceOfInfChild[ia2][ig2] > 0.10) { ForceOfInfChild[ia2][ig2] = 0.10; }
+			}
 			// Arbitrary upper limit to avoid susceptibles rapidly running to 0.
 			if (ForceOfInf[ia2][ig2] > 0.10) { ForceOfInf[ia2][ig2] = 0.10; }
 		}
@@ -10945,17 +10987,17 @@ void CalcTBforceOfInf()
 		for (ia = 26; ia < 46; ia++) { RateNewTBinfection[ia][ig2] = ForceOfInf[3][ig2]; }
 		for (ia = 46; ia < 91; ia++) { RateNewTBinfection[ia][ig2] = ForceOfInf[4][ig2]; }
 	}
-	AnnualRiskMTBpaed[CurrYear - StartYear] += 0.25 * (ForceOfInf[0][0] + ForceOfInf[0][1] 
-		+ ForceOfInf[1][0] + ForceOfInf[1][1]);
+	// Original Thembisa definition (adult FOI group 0); used by MoveIntoAdultTB when PaedTBhandover == 0
+	AnnualRiskMTBpaed[CurrYear - StartYear] += 0.5 * (ForceOfInf[0][0] + ForceOfInf[0][1]);
 
 	for (ig2 = 0; ig2 < 2; ig2++) {
 		for (im = 0; im < 133; im++) {
 			if (im < 60) {
-				RateNewTBinfectionChild[im][ig2] = ForceOfInf[0][ig2];  // ages 0-4
+				RateNewTBinfectionChild[im][ig2] = ForceOfInfChild[0][ig2];  // ages 0-4
 			}
-		else {
-			RateNewTBinfectionChild[im][ig2] = ForceOfInf[1][ig2];  // ages 5+
-		}
+			else {
+				RateNewTBinfectionChild[im][ig2] = ForceOfInfChild[1][ig2];  // ages 5+
+			}
 		}
 	}
 	
@@ -11531,15 +11573,14 @@ double ChildFastProgAdj(int im)
 
 void UpdateChildTBsuscep(ChildTB* Suscep, ChildTB* Latent, ChildTB* Sev, ChildTB* NonSev)
 {
-	int im, is, ig, iag;
+	int im, is, ig;
 	double temp, temp1, newTBactive;
 
 	ig = Suscep->Sex;
 	for (im = 0; im < 133; im++) {
-		iag = (im / 12 < 5) ? 0 : (im / 12 < 10) ? 1 : 2;
+		// Fast progression after FIRST infection is the only route into disseminated disease
+		temp = ChildTBdissPropn[im];
 		for (is = 0; is < 13; is++) {
-			if (is == 0) { temp = InitPaedTBSev[iag][0]; }
-			else { temp = InitPaedTBSev[iag][1]; }
 			temp1 = Suscep->ChildHIVstage[im][is] * RateNewTBinfectionChild[im][ig];
 			Suscep->ChildHIVstage_E[im][is] = Suscep->ChildHIVstage_E[im][is] - temp1;
 			newTBactive = PropFastProgChild * ChildFastProgAdj(im) * HIVeffectChildTBinc[is]; // * TBincAdjByAgeSex[ia][ig]; Removed for now
@@ -11549,6 +11590,7 @@ void UpdateChildTBsuscep(ChildTB* Suscep, ChildTB* Latent, ChildTB* Sev, ChildTB
 			NonSev->ChildHIVstage_E[im][is] += temp1 * newTBactive * (1.0 - temp);
 			if (FixedUncertainty == 1) {
 				NewActiveChildTBbyAgeSex[im][ig] += temp1 * newTBactive;
+				NewDissChildTBbyAgeSex[im][ig] += temp1 * newTBactive * temp; // Only route into disseminated TB
 				if (is >= 1) { NewHIVposChildTBbyAgeSex[im][ig] += temp1 * newTBactive; }
 				if (is >= 9) { NewChildTBonARTbyAgeSex[im][ig] += temp1 * newTBactive; } // Interrupted ART = stage 12, keeping this as "on ART" for now
 			}
@@ -11556,10 +11598,13 @@ void UpdateChildTBsuscep(ChildTB* Suscep, ChildTB* Latent, ChildTB* Sev, ChildTB
 	}
 }
 
-void UpdateChildTBlatent(ChildTB* Latent, ChildTB* Sev, ChildTB* NonSev, ChildTB* IPT, ChildTB* Suscep, int IPTind)
+void UpdateChildTBlatent(ChildTB* Latent, ChildTB* NonSev, ChildTB* IPT, ChildTB* Suscep, int IPTind)
 {
-	int im, is, ig, iy, iag;
-	double temp, temp1, temp2, newTBactive, TBincidence, ReactivationRate;
+	// Reactivation and reinfection give NON-DISSEMINATED disease only (disseminated disease arises
+	// only from fast progression after first infection, in UpdateChildTBsuscep)
+
+	int im, is, ig, iy;
+	double temp1, temp2, newTBactive, TBincidence, ReactivationRate;
 
 	iy = CurrYear - StartYear;
 	ig = Latent->Sex;
@@ -11569,11 +11614,7 @@ void UpdateChildTBlatent(ChildTB* Latent, ChildTB* Sev, ChildTB* NonSev, ChildTB
 
 	// Leaving out complex TPT transitions for now, making it simple
 	for (im = 0; im < 133; im++) {
-		iag = (im / 12 < 5) ? 0 : (im / 12 < 10) ? 1 : 2;
 		for (is = 0; is < 13; is++) {
-			if (is == 0) { temp = InitPaedTBSev[iag][0]; }
-			else { temp = InitPaedTBSev[iag][1]; }
-			
 			newTBactive = PropFastProgChild * ChildFastProgAdj(im) * HIVeffectChildTBinc[is]; // * TBincAdjByAgeSex[ia][ig]; Removed for now
 			if (newTBactive > 1.0) { newTBactive = 1.0; }
 
@@ -11593,8 +11634,7 @@ void UpdateChildTBlatent(ChildTB* Latent, ChildTB* Sev, ChildTB* NonSev, ChildTB
 			}
 
 			Latent->ChildHIVstage_E[im][is] = Latent->ChildHIVstage_E[im][is] - temp1 - temp2;
-			Sev->ChildHIVstage_E[im][is] += temp1 * temp;
-			NonSev->ChildHIVstage_E[im][is] += temp1 * (1.0 - temp);
+			NonSev->ChildHIVstage_E[im][is] += temp1;
 			IPT->ChildHIVstage_E[im][is] += temp2;
 
 			if (FixedUncertainty == 1) {
@@ -11663,11 +11703,15 @@ void UpdateChildTBactive(ChildTB* Active, ChildTB* Latent, ChildTB* Treated, int
 	}
 }
 
-void UpdateChildTBtreated(ChildTB* Treated, ChildTB* Active1, ChildTB* Active2, ChildTB* PostRx, ChildTB* IPT)
+void UpdateChildTBtreated(ChildTB* Treated, ChildTB* Active, ChildTB* PostRx, ChildTB* IPT)
 {
-	int im, is, ig, iy, iag;
+	// Called separately for the disseminated and non-disseminated treatment compartments.
+	// Children who fail or drop out return to the SAME disease form they were treated for (Active).
+	// Treatment parameters are currently shared by both forms.
+
+	int im, is, ig, iy;
 	double MortRate, DropoutRate, CompletionRate, CureRate, ReturnToActive, IPTafterRx;
-	double temp, temp1, temp2, temp3, temp4, temp4b, temp5, FullCure, PartialCure;
+	double temp1, temp2, temp4, temp4b, temp5, FullCure, PartialCure;
 
 	ig = Treated->Sex;
 	iy = CurrYear - StartYear;
@@ -11684,33 +11728,26 @@ void UpdateChildTBtreated(ChildTB* Treated, ChildTB* Active1, ChildTB* Active2, 
 	IPTafterRx = ChildTPTpostRx[iy];
 
 	for (im = 0; im < 133; im++) {
-		iag = (im / 12 < 5) ? 0 : (im / 12 < 10) ? 1 : 2;
 		for (is = 0; is < 13; is++) {
-
-			if (is == 0) { temp = InitPaedTBSev[iag][0]; }
-			else { temp = InitPaedTBSev[iag][1]; }
 
 			MortRate = ChildRxMort / 12.0 * HIVeffectChildTBmort[is];
 
 			temp1 = Treated->ChildHIVstage[im][is] * MortRate;
-			temp2 = Treated->ChildHIVstage[im][is] * ReturnToActive * temp;
-			temp3 = Treated->ChildHIVstage[im][is] * ReturnToActive * (1.0 - temp);
+			temp2 = Treated->ChildHIVstage[im][is] * ReturnToActive;
 			temp4 = Treated->ChildHIVstage[im][is] * CureRate;
 			temp4b = Treated->ChildHIVstage[im][is] * FullCure * CompletionRate * IPTafterRx;
-			temp4 = temp4 - temp4b; 
-			
-			temp5 = temp1 + temp2 + temp3 + temp4 + temp4b;
+			temp4 = temp4 - temp4b;
+
+			temp5 = temp1 + temp2 + temp4 + temp4b;
 			if (temp5 > Treated->ChildHIVstage_E[im][is]) {
 				temp1 *= Treated->ChildHIVstage_E[im][is] / temp5;
 				temp2 *= Treated->ChildHIVstage_E[im][is] / temp5;
-				temp3 *= Treated->ChildHIVstage_E[im][is] / temp5;
 				temp4 *= Treated->ChildHIVstage_E[im][is] / temp5;
 				temp4b *= Treated->ChildHIVstage_E[im][is] / temp5;
 			}
 
-			Treated->ChildHIVstage_E[im][is] -= (temp1 + temp2 + temp3 + temp4 + temp4b);
-			Active1->ChildHIVstage_E[im][is] += temp2;
-			Active2->ChildHIVstage_E[im][is] += temp3;
+			Treated->ChildHIVstage_E[im][is] -= (temp1 + temp2 + temp4 + temp4b);
+			Active->ChildHIVstage_E[im][is] += temp2;
 			PostRx->ChildHIVstage_E[im][is] += temp4;
 			IPT->ChildHIVstage_E[im][is] += temp4b;
 
@@ -11723,14 +11760,15 @@ void UpdateChildTBtreated(ChildTB* Treated, ChildTB* Active1, ChildTB* Active2, 
 	}
 }
 
-void UpdateChildTBrecovST(ChildTB* PostRxST, ChildTB* PostRxLT, ChildTB* Active1, ChildTB* Active2, ChildTB* IPT, ChildTB* Suscep, int IPTind)
+void UpdateChildTBrecovST(ChildTB* PostRxST, ChildTB* PostRxLT, ChildTB* NonSev, ChildTB* IPT, ChildTB* Suscep, int IPTind)
 {
 	// IPTind = 0 for the group that's not currently on IPT, 1 for the group that is on IPT
 	// Currently not allowing for cure through TPT, but will apply later
+	// Recurrent TB (relapse and reinfection) gives NON-DISSEMINATED disease only
 
-	int im, is, ig, iy, iag;
+	int im, is, ig, iy;
 	double RelapseRate, TransitionToLT, newTBactive, TBincidence;
-	double temp, temp1, temp2, temp3, temp3b, temp4;
+	double temp1, temp2, temp4;
 
 	iy = CurrYear - StartYear;
 	ig = PostRxST->Sex;
@@ -11739,11 +11777,7 @@ void UpdateChildTBrecovST(ChildTB* PostRxST, ChildTB* PostRxLT, ChildTB* Active1
 	TransitionToLT = (1.0 / DurSTpostRxRisk) / 12.0;
 
 	for (im = 0; im < 133; im++) {
-		iag = (im / 12 < 5) ? 0 : (im / 12 < 10) ? 1 : 2;
 		for (is = 0; is < 13; is++) {
-
-			if (is == 0) { temp = InitPaedTBSev[iag][0]; }
-			else { temp = InitPaedTBSev[iag][1]; }
 
 			newTBactive = PropFastProgChild * ChildFastProgAdj(im) * HIVeffectChildTBinc[is];
 			if (newTBactive > 1.0) { newTBactive = 1.0; }
@@ -11753,10 +11787,6 @@ void UpdateChildTBrecovST(ChildTB* PostRxST, ChildTB* PostRxLT, ChildTB* Active1
 
 			temp1 = PostRxST->ChildHIVstage[im][is] * TBincidence;
 			temp2 = PostRxST->ChildHIVstage[im][is] * TransitionToLT;
-			
-			// Split recurrent active TB into severe and non-severe
-			temp3 = temp1 * temp;
-			temp3b = temp1 * (1.0 - temp);
 
 			// TPT initiation for those not already on TPT
 			if (IPTind == 0 && ChildTPTuptake[iy] > 0.0) {
@@ -11769,8 +11799,7 @@ void UpdateChildTBrecovST(ChildTB* PostRxST, ChildTB* PostRxLT, ChildTB* Active1
 
 			PostRxST->ChildHIVstage_E[im][is] -= (temp1 + temp2 + temp4);
 			PostRxLT->ChildHIVstage_E[im][is] += temp2;
-			Active1->ChildHIVstage_E[im][is] += temp3;
-			Active2->ChildHIVstage_E[im][is] += temp3b;
+			NonSev->ChildHIVstage_E[im][is] += temp1;
 			IPT->ChildHIVstage_E[im][is] += temp4;
 
 			if(FixedUncertainty == 1){
@@ -11792,13 +11821,14 @@ void UpdateChildTBrecovST(ChildTB* PostRxST, ChildTB* PostRxLT, ChildTB* Active1
 	}
 }
 
-void UpdateChildTBrecovLT(ChildTB* PostRxLT, ChildTB* Active1, ChildTB* Active2, ChildTB* IPT, ChildTB* Suscep, int IPTind)
+void UpdateChildTBrecovLT(ChildTB* PostRxLT, ChildTB* NonSev, ChildTB* IPT, ChildTB* Suscep, int IPTind)
 {
 	// IPTind = 0 for the group that's not currently on IPT, 1 for the group that is on IPT
+	// Recurrent TB (reactivation and reinfection) gives NON-DISSEMINATED disease only
 
-	int im, is, ig, iy, iag;
+	int im, is, ig, iy;
 	double ReactivationRate, newTBactive, TBincidence, TransitionToActive;
-	double temp, temp1, temp2, temp3;
+	double temp3;
 
 	iy = CurrYear - StartYear;
 	ig = PostRxLT->Sex;
@@ -11806,20 +11836,13 @@ void UpdateChildTBrecovLT(ChildTB* PostRxLT, ChildTB* Active1, ChildTB* Active2,
 	ReactivationRate = ChildTBreactivation * PastChildTBfactor / 12.0;
 
 	for (im = 0; im < 133; im++) {
-		iag = (im / 12 < 5) ? 0 : (im / 12 < 10) ? 1 : 2;
 		for (is = 0; is < 13; is++) {
-
-			if (is == 0) { temp = InitPaedTBSev[iag][0]; }
-			else { temp = InitPaedTBSev[iag][1]; }
 
 			newTBactive = PropFastProgChild * ChildFastProgAdj(im) * HIVeffectChildTBinc[is];
 			if (newTBactive > 1.0) { newTBactive = 1.0; }
 			TBincidence = RateNewTBinfectionChild[im][ig] * PastChildTBfactor * newTBactive + ReactivationRate * HIVeffectChildTBinc[is];
 			if (TBincidence > 1.0) { TBincidence = 1.0; }
 			TransitionToActive = PostRxLT->ChildHIVstage[im][is] * TBincidence;
-
-			temp1 = TransitionToActive * temp;
-			temp2 = TransitionToActive * (1.0 - temp);
 
 			if (IPTind == 0 && ChildTPTuptake[iy] > 0.0) {
 				temp3 = PostRxLT->ChildHIVstage[im][is] * ChildTPTuptake[iy];
@@ -11830,8 +11853,7 @@ void UpdateChildTBrecovLT(ChildTB* PostRxLT, ChildTB* Active1, ChildTB* Active2,
 			}
 
 			PostRxLT->ChildHIVstage_E[im][is] -= (TransitionToActive + temp3);
-			Active1->ChildHIVstage_E[im][is] += temp1;
-			Active2->ChildHIVstage_E[im][is] += temp2;
+			NonSev->ChildHIVstage_E[im][is] += TransitionToActive;
 			IPT->ChildHIVstage_E[im][is] += temp3;
 
 			if (FixedUncertainty == 1) {
@@ -11872,8 +11894,10 @@ void CalcTBtransitions()
 	// Reset NewEntrants for children to zero
 	for (ia = 0; ia < 133; ia++) {
 		for (is = 0; is < 13; is++) {
-			ChildTBtreatedF.NewEntrants[ia][is] = 0.0;
-			ChildTBtreatedM.NewEntrants[ia][is] = 0.0;
+			ChildTBtreatedSevF.NewEntrants[ia][is] = 0.0;
+			ChildTBtreatedSevM.NewEntrants[ia][is] = 0.0;
+			ChildTBtreatedNonSevF.NewEntrants[ia][is] = 0.0;
+			ChildTBtreatedNonSevM.NewEntrants[ia][is] = 0.0;
 		}
 	}
 
@@ -11949,7 +11973,8 @@ void CalcTBtransitions()
 	ChildTBlatentM.UpdateEndProfile();
 	ChildTBactiveSevM.UpdateEndProfile();
 	ChildTBactiveNonSevM.UpdateEndProfile();
-	ChildTBtreatedM.UpdateEndProfile();
+	ChildTBtreatedSevM.UpdateEndProfile();
+	ChildTBtreatedNonSevM.UpdateEndProfile();
 	ChildTBrecoveredST_M.UpdateEndProfile();
 	ChildTBrecoveredLT_M.UpdateEndProfile();
 	ChildTBlatentIPT_M.UpdateEndProfile();
@@ -11959,7 +11984,8 @@ void CalcTBtransitions()
 	ChildTBlatentF.UpdateEndProfile();
 	ChildTBactiveSevF.UpdateEndProfile();
 	ChildTBactiveNonSevF.UpdateEndProfile();
-	ChildTBtreatedF.UpdateEndProfile();
+	ChildTBtreatedSevF.UpdateEndProfile();
+	ChildTBtreatedNonSevF.UpdateEndProfile();
 	ChildTBrecoveredST_F.UpdateEndProfile();
 	ChildTBrecoveredLT_F.UpdateEndProfile();
 	ChildTBlatentIPT_F.UpdateEndProfile();
@@ -11968,23 +11994,27 @@ void CalcTBtransitions()
 
 	UpdateChildTBsuscep(&ChildTBsuscepM, &ChildTBlatentM, &ChildTBactiveSevM, &ChildTBactiveNonSevM);
 	UpdateChildTBsuscep(&ChildTBsuscepF, &ChildTBlatentF, &ChildTBactiveSevF, &ChildTBactiveNonSevF);
-	UpdateChildTBlatent(&ChildTBlatentM, &ChildTBactiveSevM, &ChildTBactiveNonSevM, &ChildTBlatentIPT_M, &ChildTBsuscepM, 0);
-	UpdateChildTBlatent(&ChildTBlatentF, &ChildTBactiveSevF, &ChildTBactiveNonSevF, &ChildTBlatentIPT_F, &ChildTBsuscepF, 0);
-	UpdateChildTBactive(&ChildTBactiveSevM, &ChildTBlatentM, &ChildTBtreatedM, 1);
-	UpdateChildTBactive(&ChildTBactiveSevF, &ChildTBlatentF, &ChildTBtreatedF, 1);
-	UpdateChildTBactive(&ChildTBactiveNonSevM, &ChildTBlatentM, &ChildTBtreatedM, 0);
-	UpdateChildTBactive(&ChildTBactiveNonSevF, &ChildTBlatentF, &ChildTBtreatedF, 0);
-	UpdateChildTBtreated(&ChildTBtreatedM, &ChildTBactiveSevM, &ChildTBactiveNonSevM, &ChildTBrecoveredST_M, &ChildTBrecST_IPT_M);
-	UpdateChildTBtreated(&ChildTBtreatedF, &ChildTBactiveSevF, &ChildTBactiveNonSevF, &ChildTBrecoveredST_F, &ChildTBrecST_IPT_F);
-	UpdateChildTBrecovST(&ChildTBrecoveredST_M, &ChildTBrecoveredLT_M, &ChildTBactiveSevM, &ChildTBactiveNonSevM, &ChildTBrecST_IPT_M, &ChildTBsuscepM, 0);
-	UpdateChildTBrecovST(&ChildTBrecoveredST_F, &ChildTBrecoveredLT_F, &ChildTBactiveSevF, &ChildTBactiveNonSevF, &ChildTBrecST_IPT_F, &ChildTBsuscepF, 0);
-	UpdateChildTBrecovLT(&ChildTBrecoveredLT_M, &ChildTBactiveSevM, &ChildTBactiveNonSevM, &ChildTBrecLT_IPT_M, &ChildTBsuscepM, 0);
-	UpdateChildTBrecovLT(&ChildTBrecoveredLT_F, &ChildTBactiveSevF, &ChildTBactiveNonSevF, &ChildTBrecLT_IPT_F, &ChildTBsuscepF, 0);
+	// Only fast progression after first infection (suscep) can give disseminated disease;
+	// latent, recovST and recovLT send all new cases to non-disseminated
+	UpdateChildTBlatent(&ChildTBlatentM, &ChildTBactiveNonSevM, &ChildTBlatentIPT_M, &ChildTBsuscepM, 0);
+	UpdateChildTBlatent(&ChildTBlatentF, &ChildTBactiveNonSevF, &ChildTBlatentIPT_F, &ChildTBsuscepF, 0);
+	UpdateChildTBactive(&ChildTBactiveSevM, &ChildTBlatentM, &ChildTBtreatedSevM, 1);
+	UpdateChildTBactive(&ChildTBactiveSevF, &ChildTBlatentF, &ChildTBtreatedSevF, 1);
+	UpdateChildTBactive(&ChildTBactiveNonSevM, &ChildTBlatentM, &ChildTBtreatedNonSevM, 0);
+	UpdateChildTBactive(&ChildTBactiveNonSevF, &ChildTBlatentF, &ChildTBtreatedNonSevF, 0);
+	UpdateChildTBtreated(&ChildTBtreatedSevM, &ChildTBactiveSevM, &ChildTBrecoveredST_M, &ChildTBrecST_IPT_M);
+	UpdateChildTBtreated(&ChildTBtreatedSevF, &ChildTBactiveSevF, &ChildTBrecoveredST_F, &ChildTBrecST_IPT_F);
+	UpdateChildTBtreated(&ChildTBtreatedNonSevM, &ChildTBactiveNonSevM, &ChildTBrecoveredST_M, &ChildTBrecST_IPT_M);
+	UpdateChildTBtreated(&ChildTBtreatedNonSevF, &ChildTBactiveNonSevF, &ChildTBrecoveredST_F, &ChildTBrecST_IPT_F);
+	UpdateChildTBrecovST(&ChildTBrecoveredST_M, &ChildTBrecoveredLT_M, &ChildTBactiveNonSevM, &ChildTBrecST_IPT_M, &ChildTBsuscepM, 0);
+	UpdateChildTBrecovST(&ChildTBrecoveredST_F, &ChildTBrecoveredLT_F, &ChildTBactiveNonSevF, &ChildTBrecST_IPT_F, &ChildTBsuscepF, 0);
+	UpdateChildTBrecovLT(&ChildTBrecoveredLT_M, &ChildTBactiveNonSevM, &ChildTBrecLT_IPT_M, &ChildTBsuscepM, 0);
+	UpdateChildTBrecovLT(&ChildTBrecoveredLT_F, &ChildTBactiveNonSevF, &ChildTBrecLT_IPT_F, &ChildTBsuscepF, 0);
 	if (ChildTPTuptake[CurrYear - StartYear] > 0.0) {
-		UpdateChildTBlatent(&ChildTBlatentIPT_M, &ChildTBactiveSevM, &ChildTBactiveNonSevM, &ChildTBlatentM, &ChildTBsuscepM, 1);
-		UpdateChildTBlatent(&ChildTBlatentIPT_F, &ChildTBactiveSevF, &ChildTBactiveNonSevF, &ChildTBlatentF, &ChildTBsuscepF, 1);
-		UpdateChildTBrecovST(&ChildTBrecST_IPT_M, &ChildTBrecoveredLT_M, &ChildTBactiveSevM, &ChildTBactiveNonSevM, &ChildTBrecoveredST_M, &ChildTBsuscepM, 1);
-		UpdateChildTBrecovST(&ChildTBrecST_IPT_F, &ChildTBrecoveredLT_F, &ChildTBactiveSevF, &ChildTBactiveNonSevF, &ChildTBrecoveredST_F, &ChildTBrecST_IPT_F, 1);
+		UpdateChildTBlatent(&ChildTBlatentIPT_M, &ChildTBactiveNonSevM, &ChildTBlatentM, &ChildTBsuscepM, 1);
+		UpdateChildTBlatent(&ChildTBlatentIPT_F, &ChildTBactiveNonSevF, &ChildTBlatentF, &ChildTBsuscepF, 1);
+		UpdateChildTBrecovST(&ChildTBrecST_IPT_M, &ChildTBrecoveredLT_M, &ChildTBactiveNonSevM, &ChildTBrecoveredST_M, &ChildTBsuscepM, 1);
+		UpdateChildTBrecovST(&ChildTBrecST_IPT_F, &ChildTBrecoveredLT_F, &ChildTBactiveNonSevF, &ChildTBrecoveredST_F, &ChildTBsuscepF, 1);
 	}
 
 	// Age children by one month, mirroring Child::GetEndProfile() in the HIV model
@@ -11992,7 +12022,8 @@ void CalcTBtransitions()
 	ChildTBlatentM.UpdateDemog();
 	ChildTBactiveSevM.UpdateDemog();
 	ChildTBactiveNonSevM.UpdateDemog();
-	ChildTBtreatedM.UpdateDemog();
+	ChildTBtreatedSevM.UpdateDemog();
+	ChildTBtreatedNonSevM.UpdateDemog();
 	ChildTBrecoveredST_M.UpdateDemog();
 	ChildTBrecoveredLT_M.UpdateDemog();
 	ChildTBlatentIPT_M.UpdateDemog();
@@ -12002,7 +12033,8 @@ void CalcTBtransitions()
 	ChildTBlatentF.UpdateDemog();
 	ChildTBactiveSevF.UpdateDemog();
 	ChildTBactiveNonSevF.UpdateDemog();
-	ChildTBtreatedF.UpdateDemog();
+	ChildTBtreatedSevF.UpdateDemog();
+	ChildTBtreatedNonSevF.UpdateDemog();
 	ChildTBrecoveredST_F.UpdateDemog();
 	ChildTBrecoveredLT_F.UpdateDemog();
 	ChildTBlatentIPT_F.UpdateDemog();
@@ -12066,11 +12098,13 @@ void GetHIVtoTBpopRatios()
 		temp2 = 0.0;
 		for (is = 0; is < 13; is++){
 			SumChildTBgroupsM[im][is] = ChildTBsuscepM.ChildHIVstage[im][is] + ChildTBlatentM.ChildHIVstage[im][is] +
-				ChildTBactiveSevM.ChildHIVstage[im][is] + ChildTBactiveNonSevM.ChildHIVstage[im][is] + ChildTBtreatedM.ChildHIVstage[im][is] +
+				ChildTBactiveSevM.ChildHIVstage[im][is] + ChildTBactiveNonSevM.ChildHIVstage[im][is] +
+				ChildTBtreatedSevM.ChildHIVstage[im][is] + ChildTBtreatedNonSevM.ChildHIVstage[im][is] +
 				ChildTBrecoveredST_M.ChildHIVstage[im][is] + ChildTBrecoveredLT_M.ChildHIVstage[im][is] +
 				ChildTBlatentIPT_M.ChildHIVstage[im][is] + ChildTBrecST_IPT_M.ChildHIVstage[im][is] + ChildTBrecLT_IPT_M.ChildHIVstage[im][is];
 			SumChildTBgroupsF[im][is] = ChildTBsuscepF.ChildHIVstage[im][is] + ChildTBlatentF.ChildHIVstage[im][is] +
-				ChildTBactiveSevF.ChildHIVstage[im][is] + ChildTBactiveNonSevF.ChildHIVstage[im][is] + ChildTBtreatedF.ChildHIVstage[im][is] +
+				ChildTBactiveSevF.ChildHIVstage[im][is] + ChildTBactiveNonSevF.ChildHIVstage[im][is] +
+				ChildTBtreatedSevF.ChildHIVstage[im][is] + ChildTBtreatedNonSevF.ChildHIVstage[im][is] +
 				ChildTBrecoveredST_F.ChildHIVstage[im][is] + ChildTBrecoveredLT_F.ChildHIVstage[im][is] +
 				ChildTBlatentIPT_F.ChildHIVstage[im][is] + ChildTBrecST_IPT_F.ChildHIVstage[im][is] + ChildTBrecLT_IPT_F.ChildHIVstage[im][is];
 			temp1 += SumChildTBgroupsM[im][is];
@@ -12155,7 +12189,8 @@ void BalanceTBpop()
 	ChildTBlatentM.AdjustPopTotals();
 	ChildTBactiveSevM.AdjustPopTotals();
 	ChildTBactiveNonSevM.AdjustPopTotals();
-	ChildTBtreatedM.AdjustPopTotals();
+	ChildTBtreatedSevM.AdjustPopTotals();
+	ChildTBtreatedNonSevM.AdjustPopTotals();
 	ChildTBrecoveredST_M.AdjustPopTotals();
 	ChildTBrecoveredLT_M.AdjustPopTotals();
 	ChildTBlatentIPT_M.AdjustPopTotals();
@@ -12165,7 +12200,8 @@ void BalanceTBpop()
 	ChildTBlatentF.AdjustPopTotals();
 	ChildTBactiveSevF.AdjustPopTotals();
 	ChildTBactiveNonSevF.AdjustPopTotals();
-	ChildTBtreatedF.AdjustPopTotals();
+	ChildTBtreatedSevF.AdjustPopTotals();
+	ChildTBtreatedNonSevF.AdjustPopTotals();
 	ChildTBrecoveredST_F.AdjustPopTotals();
 	ChildTBrecoveredLT_F.AdjustPopTotals();
 	ChildTBlatentIPT_F.AdjustPopTotals();
@@ -12218,8 +12254,10 @@ void UpdateTBtotStart()
 	ChildTBrecoveredLT_F.UpdateStartTotal();
 	ChildTBlatentM.UpdateStartTotal();
 	ChildTBlatentF.UpdateStartTotal();
-	ChildTBtreatedM.UpdateStartTotal();
-	ChildTBtreatedF.UpdateStartTotal();
+	ChildTBtreatedSevM.UpdateStartTotal();
+	ChildTBtreatedSevF.UpdateStartTotal();
+	ChildTBtreatedNonSevM.UpdateStartTotal();
+	ChildTBtreatedNonSevF.UpdateStartTotal();
 	ChildTBrecoveredST_M.UpdateStartTotal();
 	ChildTBrecoveredST_F.UpdateStartTotal();
 	ChildTBlatentIPT_M.UpdateStartTotal();
@@ -12521,6 +12559,7 @@ void ResetMonthlyCum()
 					TBmortSev[ia][ig] = 0.0;
 					ChildTBmortTreated[ia][ig] = 0.0;
 					NewActiveChildTBbyAgeSex[ia][ig] = 0.0;
+					NewDissChildTBbyAgeSex[ia][ig] = 0.0;
 					NewHIVposChildTBbyAgeSex[ia][ig] = 0.0;
 					NewChildTBonARTbyAgeSex[ia][ig] = 0.0;
 					NewRecurrentChildTBbyAgeSex[ia][ig] = 0.0;
@@ -17485,6 +17524,29 @@ void MoveIntoAdultTB()
 	double wEarly[4], wLate[4], Temp2;
 	double vM, vF, vM2, vF2;
 
+	if (PaedTBhandover == 0) {
+		// Original Thembisa rule (copied unchanged from the pre-paediatric model): 10-year-olds
+		// enter adult TB as susceptible or latent, using cumulative ARI over ages 0-9. Adult TB
+		// therefore does not depend on the paediatric TB model.
+		int iy;
+		double LTBIprevAge10, temp;
+
+		temp = 0.0;
+		for (iy = 0; iy < 10; iy++) {
+			if (CurrYear - iy >= 1985) { temp += AnnualRiskMTBpaed[CurrYear - iy - 1985]; }
+			else { temp += InitLTBI[0] * InitLTBI[1]; }
+		}
+		LTBIprevAge10 = 1.0 - exp(-temp);
+
+		for (is = 0; is < 44; is++) {
+			TBsuscepM.HIVstage[0][is] = SumGroupsM[0][is] * (1.0 - LTBIprevAge10);
+			TBsuscepF.HIVstage[0][is] = SumGroupsF[0][is] * (1.0 - LTBIprevAge10);
+			TBlatentM.HIVstage[0][is] = SumGroupsM[0][is] * LTBIprevAge10;
+			TBlatentF.HIVstage[0][is] = SumGroupsF[0][is] * LTBIprevAge10;
+		}
+	}
+	else {
+
 	// Fraction of children with SEVERE active TB who become smear-positive adults. This is a placeholder 
 	// value to be parameterised in the full model.
 	PropSmPos = 0.05;
@@ -17544,20 +17606,22 @@ void MoveIntoAdultTB()
 		for (k = 0; k < 4; k++) wLate[k] = 0.25;
 	}
 
-	// Pointer arrays for the 8 non-active TB state pairs (suscep, latent, treated, recST,
-	// recLT, latentIPT, recST_IPT, recLT_IPT). Active TB is handled separately because
-	// it has two source objects (Sev, NonSev) mapping to two target objects (SmPos, SmNeg).
-	const int NS = 8;
-	ChildTB* cM[NS] = { &ChildTBsuscepM, &ChildTBlatentM, &ChildTBtreatedM,
+	// Pointer arrays for the 9 non-active child TB states (suscep, latent, treated disseminated,
+	// treated non-disseminated, recST, recLT, latentIPT, recST_IPT, recLT_IPT) and their adult
+	// targets. Both child treatment compartments map to the single adult TBtreated compartment.
+	// Active TB is handled separately because it has two source objects (Sev, NonSev) mapping
+	// to two target objects (SmPos, SmNeg).
+	const int NS = 9;
+	ChildTB* cM[NS] = { &ChildTBsuscepM, &ChildTBlatentM, &ChildTBtreatedSevM, &ChildTBtreatedNonSevM,
 	                    &ChildTBrecoveredST_M, &ChildTBrecoveredLT_M,
 	                    &ChildTBlatentIPT_M, &ChildTBrecST_IPT_M, &ChildTBrecLT_IPT_M };
-	ChildTB* cF[NS] = { &ChildTBsuscepF, &ChildTBlatentF, &ChildTBtreatedF,
+	ChildTB* cF[NS] = { &ChildTBsuscepF, &ChildTBlatentF, &ChildTBtreatedSevF, &ChildTBtreatedNonSevF,
 	                    &ChildTBrecoveredST_F, &ChildTBrecoveredLT_F,
 	                    &ChildTBlatentIPT_F, &ChildTBrecST_IPT_F, &ChildTBrecLT_IPT_F };
-	AdultTB* aM[NS] = { &TBsuscepM, &TBlatentM, &TBtreatedM,
+	AdultTB* aM[NS] = { &TBsuscepM, &TBlatentM, &TBtreatedM, &TBtreatedM,
 	                    &TBrecoveredST_M, &TBrecoveredLT_M,
 	                    &TBlatentIPT_M, &TBrecST_IPT_M, &TBrecLT_IPT_M };
-	AdultTB* aF[NS] = { &TBsuscepF, &TBlatentF, &TBtreatedF,
+	AdultTB* aF[NS] = { &TBsuscepF, &TBlatentF, &TBtreatedF, &TBtreatedF,
 	                    &TBrecoveredST_F, &TBrecoveredLT_F,
 	                    &TBlatentIPT_F, &TBrecST_IPT_F, &TBrecLT_IPT_F };
 
@@ -17694,8 +17758,9 @@ void MoveIntoAdultTB()
 		TBactiveSmPosF.HIVstage[0][43] += ChildTBactiveSevF.ChildHIVstage[im][12] * PropSmPos;
 		TBactiveSmNegF.HIVstage[0][43] += ChildTBactiveSevF.ChildHIVstage[im][12] * (1.0 - PropSmPos) + ChildTBactiveNonSevF.ChildHIVstage[im][12];
 	}
+	} // end PaedTBhandover == 1
 
-	// Zero out child TB arrays for the transferred cohort
+	// Zero out child TB arrays for the transferred cohort (both options: these children leave the paediatric model)
 	for (im = 120; im <= 132; im++) {
 		for (ic = 0; ic < 13; ic++) {
 			ChildTBsuscepM.ChildHIVstage[im][ic] = 0.0;
@@ -17706,8 +17771,10 @@ void MoveIntoAdultTB()
 			ChildTBactiveSevF.ChildHIVstage[im][ic] = 0.0;
 			ChildTBactiveNonSevM.ChildHIVstage[im][ic] = 0.0;
 			ChildTBactiveNonSevF.ChildHIVstage[im][ic] = 0.0;
-			ChildTBtreatedM.ChildHIVstage[im][ic] = 0.0;
-			ChildTBtreatedF.ChildHIVstage[im][ic] = 0.0;
+			ChildTBtreatedSevM.ChildHIVstage[im][ic] = 0.0;
+			ChildTBtreatedSevF.ChildHIVstage[im][ic] = 0.0;
+			ChildTBtreatedNonSevM.ChildHIVstage[im][ic] = 0.0;
+			ChildTBtreatedNonSevF.ChildHIVstage[im][ic] = 0.0;
 			ChildTBrecoveredST_M.ChildHIVstage[im][ic] = 0.0;
 			ChildTBrecoveredST_F.ChildHIVstage[im][ic] = 0.0;
 			ChildTBrecoveredLT_M.ChildHIVstage[im][ic] = 0.0;
@@ -18719,6 +18786,21 @@ void TBresultsAtEndOfYr()
             NewChildTPTtotal.out[CurrSim - 1][iy] = NewChildTPT / temp1;  // proportion on TPT
         }
 
+        // Disseminated child TB (only from fast progression after first infection)
+        temp4 = 0.0;
+        for (int im = 0; im < 133; im++) {
+            temp4 += NewDissChildTBbyAgeSex[im][0] + NewDissChildTBbyAgeSex[im][1];
+        }
+        NewDissChildTB.out[CurrSim - 1][iy] = temp4;
+        if (temp1 > 0.0) {
+            PropnDissChildTB.out[CurrSim - 1][iy] = temp4 / temp1;  // share of ALL new child TB
+        }
+        for (int ia = 0; ia < 10; ia++) {
+            for (int im = ia * 12; im < (ia + 1) * 12; im++) {
+                ChildTBdissIncAS.out[ia][iy] += NewDissChildTBbyAgeSex[im][0] + NewDissChildTBbyAgeSex[im][1];
+            }
+        }
+
         // Age-specific child TB incidence: annual ages 0-9 from ChildTB (months 0-119)
         // Ages 10-14 require adult TB arrays and are left zero for now
         for (int ia = 0; ia < 10; ia++) {
@@ -19077,6 +19159,7 @@ void OneYear()
 		CalcTBscreenPropn();
 		CalcHIVeffectTB();
 		CalcHIVeffectChildTB();
+		CalcChildTBdissPropn();
 	}
 	for(im=0; im<12; im++){
 		OneMonth(im);
@@ -20035,6 +20118,8 @@ void GetTBoutputs(const char* filout)
     ChildTBmortTreatedTotal.GetMeans();
     NewRelapseChildTB.GetMeans();
     NewRecurrentChildTB.GetMeans();
+    NewDissChildTB.GetMeans();
+    PropnDissChildTB.GetMeans();
 
 	for (i = 0; i <= SummOutRow; i++) {
 		for (c = 0; c < 86; c++) {
@@ -20127,6 +20212,10 @@ void GetTBoutputsByAge(const char* filout)
 	MaleChildTBincAS.GetMeans();
 	SummOutRow += 2;
 	FemChildTBincAS.GetMeans();
+
+	// Disseminated child TB incidence by annual age (0-9 years), both sexes
+	SummOutRow += 2;
+	ChildTBdissIncAS.GetMeans();
 
 	for (i = 0; i < SummOutRow; i++) {
 		for (c = 0; c <= CurrYear - StartYear; c++) {

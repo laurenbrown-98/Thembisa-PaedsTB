@@ -34,7 +34,11 @@ const int UseBrassLogit = 0; ///< 1 if using Brass relational logit to get non-H
 int PrEPorVM = 0; ///< 1 if allowing for PrEP or vaginal microbicides. Keep set to 0 as default; it
 				  ///< will automatically get recalculated if there is PrEP/VM rollout.
 const int IncludeTB = 1; ///< 1 if including TB simulations
-const int IncludeDR_TB = 0; ///< 1 if including drug-resisant (DR) TB 
+const int IncludeDR_TB = 0; ///< 1 if including drug-resisant (DR) TB
+const int PaedTBhandover = 0; ///< How 10-year-olds enter the adult TB model (MoveIntoAdultTB):
+                              ///< 0 = original Thembisa rule (susceptible/latent from cumulative ARI), so adult
+                              ///<     outputs do NOT depend on the paediatric TB model;
+                              ///< 1 = pass the paediatric TB states (active, treated, recovered...) into adult TB
 const int FixedTBscreening = 0; ///< 1 = fix the rates of TB screening at the values generated in
 								///< the uncertainty analysis (only valid if FixedUncertainty = 1)
 double RRtestingDiagnosed = 1.0; ///< Relative rate of consent to testing if individual is diagnosed
@@ -1059,6 +1063,9 @@ double TBincRednNutrition; ///< Reduction in TB incidence due to nutrition
 ///< Transmission and natural history parameters
 double PropFastProgChild; ///< Proportion of children progressing to active TB soon after infection
 double RR_FastProgChildAge[4]; ///< Multiplier on PropFastProgChild by age (<1, 1-4, 5-9, 10); interim stand-in for f(x)
+double ChildDissP0; ///< Propn of fast-progression TB that is disseminated at age 0.5 years (p0 in logit-linear age function)
+double ChildDissBeta; ///< Change in log-odds of disseminated disease per year of age (beta in logit-linear age function)
+double ChildTBdissPropn[133]; ///< Propn of fast-progression TB that is disseminated, by month of age (set in CalcChildTBdissPropn)
 double RR_ChildTBinc_base; ///< RR TB incidence in children in early-stage disease and not on ART vs HIV-
 double late_early_ChildTBinc; ///< Multiplier for RR TB incidence: late-stage vs early-stage HIV disease
 double ARTvNone_ChildTBinc; ///< Multiplier for RR TB incidence: on ART vs not on ART
@@ -1085,7 +1092,7 @@ double ChildRelapseST; ///< Annual relapse rate in children recently cured from 
 
 ///< Initalization parameters
 
-double InitPaedTBSev[3][2]; ///< Propn of active TB that is initially severe in children by age and HIV status
+double InitPropnDissChildTB[3][2]; ///< Propn of PREVALENT active TB in 1985 that is disseminated, by age group (0-4, 5-9, 10) and HIV status (only HIV- column used)
 double InitialActiveChildTB[3][2]; ///< Propn with initial active TB in children, by age group (0-4, 5-9, 10) and sex
 double InitPreviousChildTB[3][2]; ///< Initial prevalence of previous TB in children, by age group (0-4, 5-9, 10) and sex
 double InitChildLTBI[2]; ///< Parameters of the initial LTBI prevalence curve in children
@@ -1300,6 +1307,7 @@ double NewRecurrentTBbyAgeSex[81][2];
 double NewRelapseTBbyAgeSex[81][2];
 
 double NewActiveChildTBbyAgeSex[133][2];
+double NewDissChildTBbyAgeSex[133][2]; ///< New disseminated child TB (arises only from fast progression after first infection)
 double NewHIVposChildTBbyAgeSex[133][2];
 double NewChildTBonARTbyAgeSex[133][2];
 double NewRelapseChildTBbyAgeSex[133][2];
@@ -1865,6 +1873,7 @@ void SetFutureRollout(); ///< Only gets called if VaryFutureInterventions = 1
 void SetFutureRolloutTB(); ///< Only gets called if VaryFutureInterventionsTB = 1
 void InitializeChildTBprofiles();
 void CalcHIVeffectChildTB();
+void CalcChildTBdissPropn(); ///< Age-specific propn of fast-progression TB that is disseminated
 
 ///< Functions called on a monthly basis: HIV
 void GetCurrBehavDbnM(); ///< Calculations in cols N-Q of 'Sex activity' sheet
@@ -1908,11 +1917,11 @@ void UpdateTBrecovST(AdultTB* PostRxST, AdultTB* PostRxLT, AdultTB* Active1, Adu
 void UpdateTBrecovLT(AdultTB* PostRxLT, AdultTB* Active1, AdultTB* Active2, AdultTB* SmPosRR, AdultTB* SmNegRR, AdultTB* IPT, AdultTB* Suscep, int IPTind);
 double ChildFastProgAdj(int im); ///< Age multiplier on fast progression in children, by monthly age
 void UpdateChildTBsuscep(ChildTB* Suscep, ChildTB* Latent, ChildTB* Sev, ChildTB* NonSev);
-void UpdateChildTBlatent(ChildTB* Latent, ChildTB* Sev, ChildTB* NonSev, ChildTB* IPT, ChildTB* Suscep, int IPTind);
+void UpdateChildTBlatent(ChildTB* Latent, ChildTB* NonSev, ChildTB* IPT, ChildTB* Suscep, int IPTind); ///< Reactivation/reinfection: non-disseminated only
 void UpdateChildTBactive(ChildTB* Active, ChildTB* Latent, ChildTB* Treated, int Sev);
-void UpdateChildTBtreated(ChildTB* Treated, ChildTB* Active1, ChildTB* Active2, ChildTB* PostRx, ChildTB* IPT);
-void UpdateChildTBrecovST(ChildTB* PostRxST, ChildTB* PostRxLT, ChildTB* Active1, ChildTB* Active2, ChildTB* IPT, ChildTB* Suscep, int IPTind);
-void UpdateChildTBrecovLT(ChildTB* PostRxLT, ChildTB* Active1, ChildTB* Active2, ChildTB* IPT, ChildTB* Suscep, int IPTind);
+void UpdateChildTBtreated(ChildTB* Treated, ChildTB* Active, ChildTB* PostRx, ChildTB* IPT); ///< Failures return to the same disease form
+void UpdateChildTBrecovST(ChildTB* PostRxST, ChildTB* PostRxLT, ChildTB* NonSev, ChildTB* IPT, ChildTB* Suscep, int IPTind); ///< Recurrence: non-disseminated only
+void UpdateChildTBrecovLT(ChildTB* PostRxLT, ChildTB* NonSev, ChildTB* IPT, ChildTB* Suscep, int IPTind); ///< Recurrence: non-disseminated only
 void UpdateChildTPTuptake();
 void CalcTBtransitions();
 void GetHIVtoTBpopRatios();
@@ -2134,7 +2143,8 @@ ChildTB ChildTBsuscepM(0);
 ChildTB ChildTBlatentM(0);
 ChildTB ChildTBactiveSevM(0);
 ChildTB ChildTBactiveNonSevM(0);
-ChildTB ChildTBtreatedM(0);
+ChildTB ChildTBtreatedSevM(0);
+ChildTB ChildTBtreatedNonSevM(0);
 ChildTB ChildTBrecoveredST_M(0);
 ChildTB ChildTBrecoveredLT_M(0);
 ChildTB ChildTBlatentIPT_M(0);
@@ -2144,7 +2154,8 @@ ChildTB ChildTBsuscepF(1);
 ChildTB ChildTBlatentF(1);
 ChildTB ChildTBactiveSevF(1);
 ChildTB ChildTBactiveNonSevF(1);
-ChildTB ChildTBtreatedF(1);
+ChildTB ChildTBtreatedSevF(1);
+ChildTB ChildTBtreatedNonSevF(1);
 ChildTB ChildTBrecoveredST_F(1);
 ChildTB ChildTBrecoveredLT_F(1);
 ChildTB ChildTBlatentIPT_F(1);
@@ -2999,5 +3010,8 @@ PostOutputArray NewChildTPTtotal(56);
 PostOutputArray ChildTBmortTreatedTotal(56);
 PostOutputArray NewRelapseChildTB(56);
 PostOutputArray NewRecurrentChildTB(56);
+PostOutputArray NewDissChildTB(56); ///< New disseminated child TB cases (ages 0-10)
+PostOutputArray PropnDissChildTB(56); ///< Disseminated share of ALL new child TB (below ChildTBdissPropn, as other routes are non-disseminated)
+OutputByAge ChildTBdissIncAS(10, 56); ///< New disseminated child TB by annual age (0-9 yrs), both sexes
 OutputByAge MaleChildTBincAS(15, 56); ///< New active child TB by annual age (0-14 yrs), males
 OutputByAge FemChildTBincAS(15, 56);  ///< New active child TB by annual age (0-14 yrs), females
