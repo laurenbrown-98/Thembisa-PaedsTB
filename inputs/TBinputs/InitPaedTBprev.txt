@@ -1,7 +1,7 @@
-Proportion of active TB that is severe (HIV-neg, HIV-pos), by age group (0-4, 5-9, 10)
-0.080	0.143
-0.027	0.053
-0.026	0.050
+Proportion of PREVALENT active TB in 1985 that is disseminated (HIV-neg, HIV-pos), by age group (0-4, 5-9, 10); PLACEHOLDER
+0.01	0.01
+0.01	0.01
+0.01	0.01
 Initial active TB prevalence (male, female), by age group (0-4, 5-9, 10)
 0.009666	0.009666
 0.002203	0.002203

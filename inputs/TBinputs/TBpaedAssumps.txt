@@ -54,3 +54,7 @@ RR_FastProgChild_5to9
 0.53
 RR_FastProgChild_10
 0.53
+ChildDissP0 (propn of fast-progression TB that is disseminated at age 0.5; held fixed for now)
+0.289
+ChildDissBeta (change in log-odds of disseminated disease per year of age)
+-0.476
